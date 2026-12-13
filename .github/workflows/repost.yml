@@ -1,0 +1,57 @@
+name: إعادة النشر التلقائي
+
+on:
+  schedule:
+    # كل 5 دقايق (GitHub ممكن يأخرها شوية وقت الزحمة)
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repost
+  cancel-in-progress: false
+
+jobs:
+  repost:
+    runs-on: ubuntu-latest
+    steps:
+      - name: تنزيل ملفات الريبو
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: تجهيز بايثون
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: تثبيت المكتبات
+        run: pip install -r requirements.txt
+
+      - name: تشغيل البوت
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+        run: python bot.py
+
+      - name: حفظ آخر بوست اتنشر
+        run: |
+          if [ -z "$(git status --porcelain state.json)" ]; then
+            echo "state.json ماتغيرش"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git commit -m "تحديث آخر بوست اتنشر"
+          for i in 1 2 3; do
+            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push; then
+              echo "اتحفظ"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "مقدرتش أحفظ state.json المرة دي"
+          exit 1
