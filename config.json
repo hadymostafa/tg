@@ -1,12 +1,22 @@
 {
+  "_comment": "إعدادات بوت إعادة النشر. مفاتيح _comment للتوضيح فقط ولا تؤثر على التشغيل.",
+  "_comment_destination": "معرّف القناة التي سينشر فيها البوت. يمكن تركه فارغًا إذا كان TELEGRAM_CHANNEL_ID موجودًا في GitHub Secrets.",
   "destination": "",
-  "publish_interval_seconds": 10,
+  "_comment_sources": "القنوات التي يسحب منها البوت. اكتب اسم المستخدم بدون @.",
   "sources": [
     "Mostafasharaawy",
-    "Yo_Ayman"
+    "deals_me",
+    "epichardware",
+    "Yo_Ayman",
+    "Rashahly"
   ],
+  "_comment_disabled_sources": "لإيقاف قناة مؤقتًا أضف اسمها هنا. لإعادة تشغيلها احذف اسمها من هذه القائمة فقط.",
+  "disabled_sources": [],
+  "_comment_first_run": "newest: عند إضافة قناة لأول مرة يعالج أحدث منشور فقط. لا يحمّل تاريخ القناة بالكامل.",
   "first_run": "newest",
-  "max_posts_per_run": 3,
+  "_comment_max_posts_per_run": "null تعني عدم وضع حد برمجي لعدد المنشورات الجديدة في التشغيل الواحد.",
+  "max_posts_per_run": null,
+  "_comment_dedup": "إعدادات منع تكرار المنشورات؛ اتركها كما هي إذا أردت الحفاظ على السلوك الحالي.",
   "dedup": {
     "enabled": true,
     "window_hours": 72,
@@ -101,6 +111,7 @@
       "deals.3rrood.com/store"
     ]
   },
+  "_comment_rules": "قواعد تنظيف المنشورات وإزالة الأكواد وإضافة كوبونك. تم الحفاظ عليها كما كانت.",
   "rules": {
     "remove_patterns": [
       "كوبونات نون لخصم اكبر\\s*:\\s*RZ7\\s*\\|\\s*VX14",
