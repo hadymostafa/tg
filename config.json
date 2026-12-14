@@ -1,5 +1,6 @@
 {
   "destination": "",
+  "publish_interval_seconds": 300,
   "sources": [
     "Mostafasharaawy",
     "deals_me",
