@@ -1,7 +1,7 @@
 {
  "first_run_done": true,
  "last_ids": {
-  "Mostafasharaawy": 17738,
+  "Mostafasharaawy": 17741,
   "Rashahly": 14450,
   "Yo_Ayman": 17747,
   "deals_me": 15590,
@@ -9,7 +9,7 @@
   "epichardware": 5831,
   "hdbsnsnsvs": 31
  },
- "last_publish_ts": 1797271892,
+ "last_publish_ts": 1797273699,
  "published": [
   {
    "ch": "Mostafasharaawy",
@@ -122,6 +122,16 @@
    "links": 1,
    "norm": "samsung galaxy watch6 classic smartwatch silver 47mm bluetooth sleep coaching fitness tracker 1 year warranty local version السعر 10 864 06 ج م البائع أمازون رابط العرض أضغط هنا للشراء",
    "ts": 1797271892
+  },
+  {
+   "ch": "Mostafasharaawy",
+   "id": 17741,
+   "keys": [
+    "asin:B0HNH2VVQR"
+   ],
+   "links": 1,
+   "norm": "x9e pro 5g dual sim 8 gb ram 256gb midnight black tax paid 1 year warranty middle east version السعر 26 300 ج م بدل 27 999 ج م خصم 6 البائع أمازون رابط العرض أضغط هنا للشراء",
+   "ts": 1797273699
   }
  ],
  "version": 2
