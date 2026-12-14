@@ -1,12 +1,9 @@
 {
   "destination": "",
-  "publish_interval_seconds": 300,
+  "publish_interval_seconds": 10,
   "sources": [
     "Mostafasharaawy",
-    "deals_me",
-    "epichardware",
-    "Yo_Ayman",
-    "Rashahly"
+    "Yo_Ayman"
   ],
   "first_run": "newest",
   "max_posts_per_run": 3,
