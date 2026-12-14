@@ -1,10 +1,117 @@
 {
  "first_run_done": true,
  "last_ids": {
-  "Rashahly": 14440,
-  "Yo_Ayman": 17720,
+  "Mostafasharaawy": 17737,
+  "Rashahly": 14450,
+  "Yo_Ayman": 17747,
+  "deals_me": 15590,
   "discount_codes1": 3656,
+  "epichardware": 5831,
   "hdbsnsnsvs": 31
  },
- "version": 1
+ "published": [
+  {
+   "ch": "Mostafasharaawy",
+   "id": 17737,
+   "keys": [
+    "asin:B0CZLKSHBY"
+   ],
+   "links": 1,
+   "norm": "adidas linear backpack blue dark blue white gym training backpack for men women size ns السعر 979 53 ج م بدل 2 199 ج م خصم 56 البائع أمازون رابط العرض أضغط هنا للشراء",
+   "ts": 1797269869
+  },
+  {
+   "ch": "deals_me",
+   "id": 15590,
+   "keys": [
+    "url:3rrood.com/b20hqd33",
+    "url:3rrood.com/owgrjhsv"
+   ],
+   "links": 2,
+   "norm": "عرض على منظف سائل متعدد الاستخدامات برائحة الليمون من فيبا 4 كيلوجرام ب 155 جنيه بخاصية اشترك ووفر خصم 5 لما تشتري 5 قطع",
+   "ts": 1797269874
+  },
+  {
+   "ch": "epichardware",
+   "id": 5831,
+   "keys": [
+    "asin:B0CLG95X4G",
+    "url:link.amazon/b08ghix5d"
+   ],
+   "links": 1,
+   "norm": "خصم علي كيبورد redragon k673 pro rgb حجم 75 مع سويتشات red switch اضاءة rgb wirless 2 4ghz و فيه كمان مود bluetooth السويتشات hot swap بسعر 1 929 جنية بدل 2500 جنية لينك الشراء",
+   "ts": 1797269879
+  },
+  {
+   "ch": "Yo_Ayman",
+   "id": 17745,
+   "keys": [
+    "url:a.y-ay.com/q9bn23"
+   ],
+   "links": 1,
+   "norm": "على موقع 2b فلاشة معدن 64 جيجا usb3 موديل m400 من lexar ب 199 جنيه لينك الشراء خصم 10 اضافي بالكوبون dd34",
+   "ts": 1797269889
+  },
+  {
+   "ch": "Yo_Ayman",
+   "id": 17746,
+   "keys": [
+    "url:a.y-ay.com/4uvpiv",
+    "url:a.y-ay.com/boml2w",
+    "url:a.y-ay.com/cy8mzi",
+    "url:a.y-ay.com/uy4iid",
+    "url:hautiqueegypt.com/products/tequila-sunrise-cocktails-32cl-4pcs",
+    "url:homestoreseg.com/product/home-stainless-steel-teapot-1-6l",
+    "url:homestoreseg.com/product/home-stainless-steel-travel-mug-500-ml-white-x-green"
+   ],
+   "links": 7,
+   "norm": "طقم كاسات 4 قطع 320 مل موديل tequila sunrise من royal leerdam ب 201 جنيه لينك الشراء براد شاي ستانليس ستيل 1 6 لتر بصفارة موديل gb2600 من home ب 568 جنيه لينك الشراء مج حراري ستانلس ستيل سعة 500 مل موديل ad733 من home ب 224 جنيه لينك الشراء علبة ألوان خشب قصيرة 24 لون من dro ب 40 جنيه لينك الشراء",
+   "ts": 1797269904
+  },
+  {
+   "ch": "Yo_Ayman",
+   "id": 17747,
+   "keys": [
+    "url:a.y-ay.com/rkcjas"
+   ],
+   "links": 1,
+   "norm": "منظف أطباق برائحة الليمون الأصفر 4 كيلو من feba ب155 جنيه لينك الشراء",
+   "ts": 1797269910
+  },
+  {
+   "ch": "Rashahly",
+   "id": 14448,
+   "keys": [
+    "asin:B0FPJRVW58",
+    "url:elarabygroup.com/ar/tornado-split-air-conditioner-4-hp-cool-heat-inverter-digital-white-ty-x30cee",
+    "url:link.amazon/b0cvhphg5"
+   ],
+   "links": 2,
+   "norm": "تكييف سبليت ty x30cee بقدرة 4 حصان بارد وساخن انفرتر ديجيتال بلازما من تورنيدو ب45 991 ج سعره الرسمي وكامل مواصفاته على موقع العربى هنا البائع أمازون ضمان 5 سنوات من العربى",
+   "ts": 1797269916
+  },
+  {
+   "ch": "Rashahly",
+   "id": 14449,
+   "keys": [
+    "asin:B0H42D1XRR",
+    "url:link.amazon/b0duwiayy"
+   ],
+   "links": 1,
+   "norm": "كبة سعة 2 لتر من فريش أسود 600 واط أسود ب852ج",
+   "ts": 1797269921
+  },
+  {
+   "ch": "Rashahly",
+   "id": 14450,
+   "keys": [
+    "asin:B0GZCJP7MM",
+    "url:link.amazon/b033riiws"
+   ],
+   "links": 1,
+   "norm": "عرض على موبايل هونر 600 النسخة ال8 256 ب26 999ج مرفق آخر ليستة أسعار لهونر rdp سعر البيع للتاجر rrp سعر البيع للمستهلك",
+   "ts": 1797269926
+  }
+ ],
+ "version": 2
 }
