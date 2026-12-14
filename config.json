@@ -5,10 +5,7 @@
   "_comment_sources": "القنوات التي يسحب منها البوت. اكتب اسم المستخدم بدون @.",
   "sources": [
     "Mostafasharaawy",
-    "deals_me",
-    "epichardware",
-    "Yo_Ayman",
-    "Rashahly"
+    "deals_me"
   ],
   "_comment_disabled_sources": "لإيقاف قناة مؤقتًا أضف اسمها هنا. لإعادة تشغيلها احذف اسمها من هذه القائمة فقط.",
   "disabled_sources": [],
