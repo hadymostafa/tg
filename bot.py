@@ -53,9 +53,56 @@ def http_get(url, timeout=30):
         return r.read()
 
 
-def fetch_channel_html(channel):
-    raw = http_get(PREVIEW_URL % channel)
+def fetch_channel_html(channel, before=None):
+    url = PREVIEW_URL % channel
+    if before is not None:
+        # Telegram public preview يدعم before للرجوع إلى منشورات أقدم.
+        url += "?before=" + urllib.parse.quote(str(int(before)))
+    raw = http_get(url)
     return raw.decode("utf-8", "replace")
+
+
+def fetch_posts_since(channel, known_id, max_pages=100):
+    """يجمع المنشورات الأحدث من known_id، مع الرجوع لصفحات أقدم عند الحاجة.
+
+    صفحة t.me/s تعرض نافذة محدودة من المنشورات؛ before يسمح بقراءة الصفحة
+    السابقة حتى نصل إلى آخر ID محفوظ. الحد الأقصى 50 صفحة لتجنب تشغيل مفتوح.
+    """
+    html = fetch_channel_html(channel)
+    posts = parse_posts(html)
+    if not posts or known_id is None:
+        return posts, True
+
+    collected = {p["id"]: p for p in posts}
+    pages = 1
+    reached_known = min(collected) <= int(known_id)
+
+    while not reached_known and pages < max_pages:
+        oldest_id = min(collected)
+        older_html = fetch_channel_html(channel, before=oldest_id)
+        older_posts = parse_posts(older_html)
+        pages += 1
+        if not older_posts:
+            # لا توجد صفحة أقدم؛ قد تكون المنشورات الأقدم محذوفة أو وصلنا للبداية.
+            reached_known = True
+            break
+
+        previous_min = min(collected)
+        added = 0
+        for post in older_posts:
+            if post["id"] not in collected:
+                collected[post["id"]] = post
+                added += 1
+
+        new_min = min(collected)
+        if added == 0 or new_min >= previous_min:
+            # حماية من حلقة لا تتقدم إذا تغيّر سلوك صفحة تيليجرام.
+            break
+        reached_known = new_min <= int(known_id)
+
+    result = [p for pid, p in collected.items() if pid > int(known_id)]
+    result.sort(key=lambda x: x["id"])
+    return result, reached_known
 
 
 # ---------------------------------------------------------------- قراءة البوستات
@@ -676,18 +723,22 @@ def save_state(state):
 def run(args):
     cfg = load_config()
     rules = cfg.get("rules") or {}
-    sources = cfg.get("sources") or []
+    # القنوات المفعّلة فقط. احتفظ بأسماء القنوات المعطّلة في config.json
+    # وانقلها إلى disabled_sources لإيقافها مؤقتًا دون حذفها.
+    all_sources = cfg.get("sources") or []
+    disabled_sources = set(cfg.get("disabled_sources") or [])
+    sources = [channel for channel in all_sources if channel not in disabled_sources]
     if not sources:
-        log("مفيش قنوات في config.json")
+        log("مفيش قنوات مفعّلة في config.json")
         return 1
 
     state = load_state()
     last_ids = state["last_ids"]
     first_run = (cfg.get("first_run") or "newest").lower()
-    cap = int(cfg.get("max_posts_per_run") or 3)
-    publish_interval = int(cfg.get("publish_interval_seconds") or 300)
-    last_publish_ts = int(state.get("last_publish_ts") or 0)
-    stop_processing = False
+    # null أو 0 تعني معالجة كل المنشورات التي يعرضها مصدر القناة.
+    # يمكن وضع رقم موجب كحد اختياري، لكن الإعداد الافتراضي الآن بلا حد.
+    cap_value = cfg.get("max_posts_per_run")
+    cap = int(cap_value) if cap_value not in (None, "", 0, "0") else None
 
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = (os.environ.get("TELEGRAM_CHANNEL_ID", "").strip()
@@ -709,8 +760,11 @@ def run(args):
 
     for channel in sources:
         try:
-            html = fetch_channel_html(channel)
-            posts = parse_posts(html)
+            known_before_fetch = last_ids.get(channel)
+            posts, history_complete = fetch_posts_since(channel, known_before_fetch)
+            if not history_complete:
+                log("%s: لم أصل لآخر ID محفوظ خلال 100 صفحة؛ هوقف هذه القناة بدل ما أتخطّى منشورات" % channel)
+                continue
         except Exception as e:
             log("%s: مقدرتش أقرأ الصفحة (%s)" % (channel, e))
             continue
@@ -734,15 +788,16 @@ def run(args):
 
         if not new:
             log("%s: مفيش جديد" % channel)
-            last_ids[channel] = posts[-1]["id"]
+            last_ids[channel] = max(last_ids.get(channel) or 0, posts[-1]["id"])
             continue
 
-        if len(new) > cap:
-            log("%s: فيه %d بوست جديد، هنشر أحدث %d بس"
+        if cap is not None and len(new) > cap:
+            log("%s: فيه %d بوست جديد، الحد الاختياري %d - هعالج الأقدم أولاً"
                 % (channel, len(new), cap))
-            new = new[-cap:]
+            new = new[:cap]
 
         last_ok = known or 0
+        failed_post_id = None
         for post in new:
             body = clean_text(post.get("text", ""), rules, with_tail=False)
             keys = dedup.keys_for(post.get("text", ""))
@@ -759,43 +814,34 @@ def run(args):
                     % (channel, post["id"], dup["why"], dup["who"]))
                 continue
 
-            # امنع نشر أكثر من منشور خلال فترة الجدولة المحددة.
-            elapsed = time.time() - last_publish_ts
-            remaining = publish_interval - elapsed
-            if remaining > 0:
-                log("لسه ميعاد النشر القادم بعد %d ثانية تقريبًا" % int(remaining))
-                stop_processing = True
-                break
-
             attempted += 1
             ok, note = send_post(post, cfg, token, chat_id)
             if ok:
                 posted += 1
                 last_ok = post["id"]
                 dedup.remember(post, body, keys)
-                last_publish_ts = int(time.time())
-                stop_processing = True  # منشور واحد كحد أقصى في التشغيل كله
                 log("%s/%s: %s" % (channel, post["id"], note))
             else:
-                log("%s/%s: فشل (%s)" % (channel, post["id"], note))
-            time.sleep(2)
-            if stop_processing:
+                failed_post_id = post["id"]
+                log("%s/%s: فشل (%s) - هوقف معالجة القناة هنا عشان ما أتخطّاش المنشور" %
+                    (channel, post["id"], note))
+                # مهم: لا نعالج منشورات أحدث بعد فشل هذا المنشور؛ حتى لا يتقدم
+                # last_ids فوق منشور لم ينجح نشره، فيضيع في التشغيل القادم.
                 break
+            time.sleep(2)
 
         if not args.dry_run:
             if last_ok:
                 last_ids[channel] = max(last_ids.get(channel) or 0, last_ok)
-            if last_ok < (new[-1]["id"] if new else 0) and not stop_processing:
-                log("%s: فيه بوستات فشلت - هحاول فيها تاني المرة الجاية" % channel)
-        if stop_processing:
-            break
+            if failed_post_id is not None:
+                log("%s: المنشور %s سيُعاد فحصه في التشغيل القادم" %
+                    (channel, failed_post_id))
 
     if not args.dry_run:
         changed = bool(posted or skipped) or last_ids != (state.get("last_ids") or {})
         if changed:
             state["last_ids"] = last_ids
             state["published"] = dedup.published
-            state["last_publish_ts"] = last_publish_ts
             if posted or not attempted:
                 state["first_run_done"] = True
             save_state(state)
