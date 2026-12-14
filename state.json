@@ -1,7 +1,7 @@
 {
  "first_run_done": true,
  "last_ids": {
-  "Mostafasharaawy": 17737,
+  "Mostafasharaawy": 17738,
   "Rashahly": 14450,
   "Yo_Ayman": 17747,
   "deals_me": 15590,
@@ -9,6 +9,7 @@
   "epichardware": 5831,
   "hdbsnsnsvs": 31
  },
+ "last_publish_ts": 1797271892,
  "published": [
   {
    "ch": "Mostafasharaawy",
@@ -111,6 +112,16 @@
    "links": 1,
    "norm": "عرض على موبايل هونر 600 النسخة ال8 256 ب26 999ج مرفق آخر ليستة أسعار لهونر rdp سعر البيع للتاجر rrp سعر البيع للمستهلك",
    "ts": 1797269926
+  },
+  {
+   "ch": "Mostafasharaawy",
+   "id": 17738,
+   "keys": [
+    "asin:B0CC9Y6BFY"
+   ],
+   "links": 1,
+   "norm": "samsung galaxy watch6 classic smartwatch silver 47mm bluetooth sleep coaching fitness tracker 1 year warranty local version السعر 10 864 06 ج م البائع أمازون رابط العرض أضغط هنا للشراء",
+   "ts": 1797271892
   }
  ],
  "version": 2
