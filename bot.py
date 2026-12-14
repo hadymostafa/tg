@@ -14,12 +14,14 @@
 """
 
 import argparse
+import difflib
 import json
 import os
 import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from html.parser import HTMLParser
@@ -181,6 +183,8 @@ class PreviewParser(HTMLParser):
             return
         if not post["text"] and not post["photo"]:
             return  # بوست فاضي أو نوع مش مدعوم (استفتاء مثلاً)
+        # بعض القنوات بتكتب اللينك بـ &amp; مرتين، فبيفضل &amp; في النص
+        post["text"] = post["text"].replace("&amp;", "&")
         post["text"] = FOOTER_TAIL_RE.sub("", post["text"]).strip()
         self.posts.append(post)
 
@@ -195,7 +199,7 @@ def parse_posts(html):
 
 # ---------------------------------------------------------------- التنضيف
 
-def clean_text(text, rules):
+def clean_text(text, rules, with_tail=True):
     """بيطبّق قواعد التنضيف اللي في config.json بالحرف."""
     t = text or ""
 
@@ -243,7 +247,7 @@ def clean_text(text, rules):
 
     # 7) سطر الكوبون بتاعك في الآخر
     tail = (rules.get("append_text") or "").strip()
-    if tail:
+    if tail and with_tail:
         t = (t + "\n" + tail).strip() if t else tail
     return t
 
@@ -405,6 +409,235 @@ def send_post(post, cfg, token, chat_id):
     return True, "اتنشر"
 
 
+# ---------------------------------------------------------------- منع التكرار
+
+AR_DIACRITICS = re.compile(r"[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]")
+EMOJI_RE = re.compile(
+    "["
+    "\U0001F000-\U0001FAFF"   # إيموجي
+    "\u2190-\u21FF\u2300-\u27BF\u2B00-\u2BFF"
+    "\uFE0F\u200D\u20E3\u00A9\u00AE\u2122"
+    "]"
+)
+URL_RE = re.compile(r"https?://[^\s<>\"']+")
+AMAZON_ASIN_RE = re.compile(r"/(?:dp|gp/product|gp/aw/d)/([A-Za-z0-9]{10})")
+TRIM_CHARS = ".,;)\u0027\u0022"
+
+
+def normalize_text(text):
+    """نص مقارنة: من غير إيموجي، لينكات، تشكيل، علامات، ومسافات زيادة."""
+    t = (text or "").lower()
+    t = URL_RE.sub(" ", t)
+    t = AR_DIACRITICS.sub("", t)
+    t = t.replace("\u0640", "")           # التطويل ـ
+    t = EMOJI_RE.sub(" ", t)
+    t = re.sub(r"[^\w\s]+", " ", t, flags=re.UNICODE)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
+def extract_keys(text, ignore_hosts=None):
+    """مفاتيح المنتج من لينكات البوست: ASIN / نون / جوميا / علي إكسبرس،
+    وأي لينك تاني بيتاخد بشكل host/path (اللينكات المختصرة كده)."""
+    ignore_hosts = ignore_hosts or []
+    keys = set()
+    for raw in URL_RE.findall(text or ""):
+        url = raw.replace("&amp;", "&").strip().rstrip(TRIM_CHARS)
+        m = re.match(r"https?://([^/]+)(/[^?#]*)?", url)
+        if not m:
+            continue
+        host = m.group(1).lower()
+        path = m.group(2) or "/"
+        if any(bad in (host + path) for bad in ignore_hosts):
+            continue
+
+        if "amazon" in host or host == "amzn.to":
+            am = AMAZON_ASIN_RE.search(path)
+            if am:
+                keys.add("asin:" + am.group(1).upper())
+                continue
+        if "noon.com" in host:
+            nm = (re.search(r"/([A-Za-z0-9]{6,})/p(?:/|$)", path)
+                  or re.search(r"/p/([A-Za-z0-9]{6,})", path))
+            if nm:
+                keys.add("noon:" + nm.group(1).upper())
+                continue
+        if "jumia" in host:
+            jm = (re.search(r"-([0-9]{6,})\.html", path)
+                  or re.search(r"/p/([0-9]{6,})", path))
+            if jm:
+                keys.add("jumia:" + jm.group(1))
+                continue
+        if "aliexpress" in host:
+            ax = re.search(r"/item/(\d+)", path)
+            if ax:
+                keys.add("ali:" + ax.group(1))
+                continue
+
+        p = path.strip("/").lower()
+        if len(p) < 3:
+            continue
+        keys.add("url:" + host.replace("www.", "", 1) + "/" + p)
+    return keys
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def resolve_product_key(url, timeout=10, max_hops=4, attempts=2):
+    """بيفتح لينك مختصر ويشوف آخر لينك منتج من غير ما ينزّل صفحات كاملة."""
+    for attempt in range(1, attempts + 1):
+        got = _resolve_once(url, timeout, max_hops)
+        if got:
+            return got
+        if attempt < attempts:
+            time.sleep(2)
+    return None
+
+
+def _resolve_once(url, timeout=10, max_hops=4):
+    opener = urllib.request.build_opener(_NoRedirect)
+    cur = url
+    for _ in range(max_hops):
+        if AMAZON_ASIN_RE.search(urllib.parse.urlsplit(cur).path or ""):
+            found = [k for k in extract_keys(cur) if not k.startswith("url:")]
+            return found[0] if found else None
+        try:
+            req = urllib.request.Request(cur, headers={"User-Agent": USER_AGENT})
+            with opener.open(req, timeout=timeout) as r:
+                final = r.geturl()
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308):
+                loc = e.headers.get("Location")
+                if not loc:
+                    return None
+                cur = urllib.parse.urljoin(cur, loc)
+                continue
+            return None
+        except Exception:
+            return None
+        found = [k for k in extract_keys(final) if ":" in k and not k.startswith("url:")]
+        return found[0] if found else None
+    return None
+
+
+def post_link_count(text, ignore_hosts=None):
+    """كام لينك منتج في البوست. أكتر من واحد يعني بوست فيه كذا عرض."""
+    ignore_hosts = ignore_hosts or []
+    seen = set()
+    for raw in URL_RE.findall(text or ""):
+        m = re.match(r"https?://([^/]+)(/[^?#]*)?", raw.replace("&amp;", "&"))
+        if not m:
+            continue
+        full = (m.group(1) + (m.group(2) or "/")).lower()
+        if any(bad in full for bad in ignore_hosts):
+            continue
+        seen.add(full)
+    return len(seen)
+
+
+class Dedup:
+    """بيقرر إذا كان البوست مكرر ولا لأ: مفتاح منتج، ولا تشابه نص."""
+
+    def __init__(self, cfg, published):
+        self.cfg = cfg.get("dedup") or {}
+        self.published = published
+        self.ignore_hosts = self.cfg.get("ignore_url_patterns") or []
+        self.resolve_hosts = self.cfg.get("resolve_hosts") or []
+        self.budget = int(self.cfg.get("max_link_resolves_per_run", 30))
+        self.budget_warned = False
+        self.resolved = 0
+        self.resolve_failed = 0
+        self.stopwords = set(self.cfg.get("stopwords") or [])
+        self.ratio_floor = float(self.cfg.get("ratio_min_jaccard", 0.4))
+
+    def _tokens(self, norm):
+        """كلمات المقارنة من غير كلام القوالب المتكرر (جنيه، لينك، عرض...)."""
+        return {t for t in norm.split() if len(t) > 1 and t not in self.stopwords}
+
+    def keys_for(self, text):
+        keys = extract_keys(text, self.ignore_hosts)
+        if self.cfg.get("resolve_short_links", True) and self.budget > 0:
+            for raw in URL_RE.findall(text or ""):
+                host = re.sub(r"^https?://([^/]+).*$", r"\1", raw).lower()
+                if not any(h in host for h in self.resolve_hosts):
+                    continue
+                if any(k.startswith(("asin:", "noon:", "jumia:", "ali:")) for k in keys):
+                    break
+                if self.budget <= 0:
+                    if not self.budget_warned:
+                        log("خلصت حصة فك اللينكات المختصرة للدورة دي - هكمل بمقارنة النص بس")
+                        self.budget_warned = True
+                    break
+                self.budget -= 1
+                got = resolve_product_key(raw.replace("&amp;", "&"))
+                if got:
+                    keys.add(got)
+                    self.resolved += 1
+                else:
+                    self.resolve_failed += 1
+        return keys
+
+    def check(self, post, body, keys=None):
+        """بيرجع None لو مش مكرر، أو تفاصيل التكرار."""
+        if not self.cfg.get("enabled", True):
+            return None
+
+        if keys is None:
+            keys = self.keys_for(post.get("text", ""))
+        my_links = post_link_count(post.get("text", ""), self.ignore_hosts)
+        for entry in self.published:
+            shared = keys & set(entry.get("keys") or [])
+            if not shared:
+                continue
+            their_links = int(entry.get("links", 1))
+            # بوست فيه كذا عرض مش بيتشال عشان عرض واحد مشترك، عشان مانضيعش باقي العروض
+            if len(shared) >= 2 or (my_links <= 1 and their_links <= 1):
+                return {"why": "نفس المنتج (%s)" % sorted(shared)[0],
+                        "who": "%s/%s" % (entry.get("ch"), entry.get("id")),
+                        "keys": sorted(keys)}
+
+        norm = normalize_text(body)
+        if len(norm) < 30:
+            return None  # نص قصير أوي، المقارنة مش مفيدة
+        tokens = self._tokens(norm)
+        ratio_min = float(self.cfg.get("ratio_threshold", 0.75))
+        jac_min = float(self.cfg.get("jaccard_threshold", 0.6))
+
+        for entry in self.published:
+            other = entry.get("norm") or ""
+            if not other:
+                continue
+            if not (0.4 <= len(norm) / float(max(len(other), 1)) <= 2.5):
+                continue
+            otokens = self._tokens(other)
+            union = tokens | otokens
+            jac = len(tokens & otokens) / float(len(union)) if union else 0.0
+            ratio = difflib.SequenceMatcher(None, norm, other).ratio()
+            if jac >= jac_min or (ratio >= ratio_min and jac >= self.ratio_floor):
+                return {"why": "نص متشابه (تشابه %.2f، كلمات مشتركة %.2f)" % (ratio, jac),
+                        "who": "%s/%s" % (entry.get("ch"), entry.get("id")),
+                        "keys": sorted(keys)}
+        return None
+
+    def remember(self, post, body, keys=None):
+        self.published.append({
+            "ts": int(time.time()),
+            "ch": post.get("channel"),
+            "id": post.get("id"),
+            "keys": sorted(keys if keys is not None else self.keys_for(post.get("text", ""))),
+            "links": post_link_count(post.get("text", ""), self.ignore_hosts),
+            "norm": normalize_text(body)[:500],
+        })
+
+
+def prune_published(published, hours):
+    cutoff = time.time() - float(hours) * 3600
+    return [e for e in published if float(e.get("ts") or 0) >= cutoff]
+
+
 # ---------------------------------------------------------------- الملفات
 
 def load_config():
@@ -413,17 +646,20 @@ def load_config():
 
 
 def load_state():
+    empty = {"version": 2, "first_run_done": False, "last_ids": {}, "published": []}
     if not os.path.exists(STATE_PATH):
-        return {"version": 1, "first_run_done": False, "last_ids": {}}
+        return empty
     try:
         with open(STATE_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
     except Exception as e:
         log("state.json مقروء غلط (%s) - هبدأ من جديد" % e)
-        return {"version": 1, "first_run_done": False, "last_ids": {}}
-    data.setdefault("version", 1)
+        return empty
+    data.setdefault("version", 2)
     data.setdefault("first_run_done", False)
     data.setdefault("last_ids", {})
+    data.setdefault("published", [])
+    data["version"] = 2
     return data
 
 
@@ -464,6 +700,10 @@ def run(args):
 
     posted = 0
     attempted = 0
+    skipped = 0
+    dedup = Dedup(cfg, prune_published(state.get("published") or [],
+                                       (cfg.get("dedup") or {}).get("window_hours", 72)))
+
     for channel in sources:
         try:
             html = fetch_channel_html(channel)
@@ -478,12 +718,13 @@ def run(args):
 
         known = last_ids.get(channel)
         if known is None:
-            if first_run == "newest" and not state.get("first_run_done"):
-                new = posts[-1:]          # أول تشغيل: أحدث بوست بس
-                log("%s: أول تشغيل - هينشر أحدث بوست (%s)" % (channel, posts[-1]["id"]))
+            if first_run == "newest":
+                new = posts[-1:]          # قناة جديدة: أحدث بوست مرة واحدة
+                log("%s: قناة جديدة - هينشر أحدث بوست (%s) مرة واحدة"
+                    % (channel, posts[-1]["id"]))
             else:
                 new = []
-                log("%s: أول تشغيل - بيسجل آخر بوست (%s) من غير نشر"
+                log("%s: قناة جديدة - بيسجل آخر بوست (%s) من غير نشر"
                     % (channel, posts[-1]["id"]))
         else:
             new = [p for p in posts if p["id"] > known]
@@ -498,45 +739,70 @@ def run(args):
                 % (channel, len(new), cap))
             new = new[-cap:]
 
-        newest = posts[-1]["id"]
-        sent_here = 0
+        last_ok = known or 0
         for post in new:
+            body = clean_text(post.get("text", ""), rules, with_tail=False)
+            keys = dedup.keys_for(post.get("text", ""))
+
             if args.dry_run:
-                show_post(post, rules)
+                show_post(post, rules, dedup, body, keys)
                 continue
+
+            dup = dedup.check(post, body, keys)
+            if dup:
+                skipped += 1
+                last_ok = post["id"]
+                log("%s/%s: اتخطى - %s، النسخة اللي قبلها %s"
+                    % (channel, post["id"], dup["why"], dup["who"]))
+                continue
+
             attempted += 1
             ok, note = send_post(post, cfg, token, chat_id)
             if ok:
                 posted += 1
-                sent_here += 1
+                last_ok = post["id"]
+                dedup.remember(post, body, keys)
                 log("%s/%s: %s" % (channel, post["id"], note))
             else:
                 log("%s/%s: فشل (%s)" % (channel, post["id"], note))
             time.sleep(2)
 
         if not args.dry_run:
-            if sent_here or not new:
-                last_ids[channel] = newest
-            else:
-                # مفيش حاجة اتنشرت: مانسجلش الحالة عشان نحاول تاني بعدين
-                log("%s: محاولات فاشلة - هستنى المرة الجاية وأجرب تاني" % channel)
+            if last_ok:
+                last_ids[channel] = max(last_ids.get(channel) or 0, last_ok)
+            if last_ok < (new[-1]["id"] if new else 0):
+                log("%s: فيه بوستات فشلت - هحاول فيها تاني المرة الجاية" % channel)
 
     if not args.dry_run:
-        state["last_ids"] = last_ids
-        if posted or not attempted:
-            state["first_run_done"] = True
-        save_state(state)
-        log("خلصنا. اتنشر %d بوست." % posted)
+        changed = bool(posted or skipped) or last_ids != (state.get("last_ids") or {})
+        if changed:
+            state["last_ids"] = last_ids
+            state["published"] = dedup.published
+            if posted or not attempted:
+                state["first_run_done"] = True
+            save_state(state)
+        else:
+            log("مفيش حاجة جديدة - state.json هيفضل زي ما هو")
+        log("خلصنا. اتنشر %d بوست، واتخطى %d مكرر." % (posted, skipped))
+        if dedup.resolved or dedup.resolve_failed:
+            log("فكيت %d لينك مختصر، فشل %d." % (dedup.resolved, dedup.resolve_failed))
         if attempted and not posted:
             log("كل المحاولات فشلت - اتأكد من التوكن والقناة")
             return 1
     return 0
 
 
-def show_post(post, rules):
+def show_post(post, rules, dedup=None, body=None, keys=None):
     print("=" * 60)
     print("المصدر: %s" % post.get("link"))
     print("فيه صورة: %s" % ("أيوه" if post.get("photo") else "لأ"))
+    if dedup is not None:
+        body = body if body is not None else clean_text(post.get("text", ""), rules, with_tail=False)
+        if keys is None:
+            keys = dedup.keys_for(post.get("text", ""))
+        print("مفاتيح المنتج: %s" % (", ".join(sorted(keys)) or "مفيش"))
+        dup = dedup.check(post, body, keys)
+        print("تكرار؟ %s" % ("%s (شبه %s)" % (dup["why"], dup["who"]) if dup else "لأ"))
     print("--- قبل التنضيف ---")
     print(post.get("text") or "(مفيش نص)")
     print("--- بعد التنضيف ---")
