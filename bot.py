@@ -685,6 +685,9 @@ def run(args):
     last_ids = state["last_ids"]
     first_run = (cfg.get("first_run") or "newest").lower()
     cap = int(cfg.get("max_posts_per_run") or 3)
+    publish_interval = int(cfg.get("publish_interval_seconds") or 300)
+    last_publish_ts = int(state.get("last_publish_ts") or 0)
+    stop_processing = False
 
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = (os.environ.get("TELEGRAM_CHANNEL_ID", "").strip()
@@ -756,28 +759,43 @@ def run(args):
                     % (channel, post["id"], dup["why"], dup["who"]))
                 continue
 
+            # امنع نشر أكثر من منشور خلال فترة الجدولة المحددة.
+            elapsed = time.time() - last_publish_ts
+            remaining = publish_interval - elapsed
+            if remaining > 0:
+                log("لسه ميعاد النشر القادم بعد %d ثانية تقريبًا" % int(remaining))
+                stop_processing = True
+                break
+
             attempted += 1
             ok, note = send_post(post, cfg, token, chat_id)
             if ok:
                 posted += 1
                 last_ok = post["id"]
                 dedup.remember(post, body, keys)
+                last_publish_ts = int(time.time())
+                stop_processing = True  # منشور واحد كحد أقصى في التشغيل كله
                 log("%s/%s: %s" % (channel, post["id"], note))
             else:
                 log("%s/%s: فشل (%s)" % (channel, post["id"], note))
             time.sleep(2)
+            if stop_processing:
+                break
 
         if not args.dry_run:
             if last_ok:
                 last_ids[channel] = max(last_ids.get(channel) or 0, last_ok)
-            if last_ok < (new[-1]["id"] if new else 0):
+            if last_ok < (new[-1]["id"] if new else 0) and not stop_processing:
                 log("%s: فيه بوستات فشلت - هحاول فيها تاني المرة الجاية" % channel)
+        if stop_processing:
+            break
 
     if not args.dry_run:
         changed = bool(posted or skipped) or last_ids != (state.get("last_ids") or {})
         if changed:
             state["last_ids"] = last_ids
             state["published"] = dedup.published
+            state["last_publish_ts"] = last_publish_ts
             if posted or not attempted:
                 state["first_run_done"] = True
             save_state(state)
