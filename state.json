@@ -1,7 +1,7 @@
 {
  "first_run_done": true,
  "last_ids": {
-  "Mostafasharaawy": 17741,
+  "Mostafasharaawy": 17744,
   "Rashahly": 14450,
   "Yo_Ayman": 17747,
   "deals_me": 15590,
@@ -9,7 +9,7 @@
   "epichardware": 5831,
   "hdbsnsnsvs": 31
  },
- "last_publish_ts": 1797273699,
+ "last_publish_ts": 1797276928,
  "published": [
   {
    "ch": "Mostafasharaawy",
@@ -132,6 +132,16 @@
    "links": 1,
    "norm": "x9e pro 5g dual sim 8 gb ram 256gb midnight black tax paid 1 year warranty middle east version السعر 26 300 ج م بدل 27 999 ج م خصم 6 البائع أمازون رابط العرض أضغط هنا للشراء",
    "ts": 1797273699
+  },
+  {
+   "ch": "Mostafasharaawy",
+   "id": 17744,
+   "keys": [
+    "asin:B09B5C6J3L"
+   ],
+   "links": 1,
+   "norm": "anker 623 maggo magnetic wireless charger 2 in 1 charging station with 20w usb c charger compatible with iphone 13 iphone 12 12 pro airpods pro 18 months local warranty السعر 3 345 30 ج م البائع أمازون رابط العرض أضغط هنا للشراء",
+   "ts": 1797276928
   }
  ],
  "version": 2
